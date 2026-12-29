@@ -1,4 +1,4 @@
-FROM jenkins/jenkins:lts
+FROM jenkins/jenkins:lts-jdk21
 
 USER root
 
@@ -10,6 +10,33 @@ RUN apt-get update && apt-get install -y lsb-release curl \
     signed-by=/usr/share/keyrings/docker-archive-keyring.asc] \
     https://download.docker.com/linux/debian \
     $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list \
-    && apt-get update && apt-get install -y docker-ce-cli
+    && apt-get update && apt-get install -y docker-ce-cli \
+    && rm -rf /var/lib/apt/lists/*
 
 USER jenkins
+
+# Skip setup wizard
+ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false"
+
+# Install essential plugins
+RUN jenkins-plugin-cli --plugins \
+    git \
+    workflow-aggregator \
+    pipeline-stage-view \
+    blueocean \
+    docker-workflow \
+    docker-compose-build-step \
+    credentials \
+    credentials-binding \
+    mailer \
+    junit \
+    nodejs \
+    configuration-as-code \
+    job-dsl \
+    pipeline-utility-steps \
+    timestamper \
+    ws-cleanup \
+    dark-theme
+
+# Create admin user on first startup
+COPY jenkins-init/create-admin.groovy /usr/share/jenkins/ref/init.groovy.d/create-admin.groovy

@@ -14,6 +14,10 @@ pipeline {
         )
     }
 
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
     tools {
         jdk 'JDK-21'
         nodejs 'NodeJS-22'
@@ -47,6 +51,22 @@ pipeline {
                     }
                 }
             }
+        }
+
+        stage('Backend: Run Tests') {
+            steps {
+                script {
+                    def services = ["user-service", "product-service", "media-service"]
+
+                    for (String service : services) {
+                        echo "🧪 Testing backend/${service}..."
+
+                        dir("backend/${service}") {
+                            sh './mvnw test'
+                        }
+                    }
+                }
+            }
             post {
                 always {
                     junit allowEmptyResults: true, testResults: 'backend/*/target/surefire-reports/*.xml'
@@ -64,6 +84,15 @@ pipeline {
             }
         }
 
+        stage('Frontend: Run Tests') {
+            steps {
+                dir('frontend') {
+                    echo '🧪 Running Angular Tests...'
+                    sh 'npx ng test --watch=false --browsers=ChromeHeadless'
+                }
+            }
+        }
+
         stage('Deploy') {
             steps {
                 script {
@@ -74,7 +103,7 @@ pipeline {
                             sh '''
                                 set +x
                                 docker compose version
-                                docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down || true
+                                docker compose -f docker-compose.app.yml -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down || true
                             '''
 
                             if (params.CLEAR_CACHE) {
@@ -90,7 +119,7 @@ pipeline {
 
                             sh '''
                                 set +x
-                                docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" up --build -d
+                                docker compose -f docker-compose.app.yml -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" up --build -d
                             '''
 
                             echo '⏳ Waiting for services to initialize...'
@@ -112,7 +141,7 @@ pipeline {
 
                             sh '''
                                 set +x
-                                docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down || true
+                                docker compose -f docker-compose.app.yml -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down || true
                             '''
 
                             error('Deployment failed and was rolled back.')
@@ -137,7 +166,7 @@ pipeline {
                 '''
             }
 
-            mail to: 'YOUR_EMAIL@gmail.com',
+            mail to: 'faguenouz@gmail.com',
                  subject: "✅ SUCCESS: 01buy Build #${env.BUILD_NUMBER}",
                  body: "Great news! The 01buy pipeline completed successfully.\n\nView the logs here: ${env.BUILD_URL}"
         }
@@ -155,7 +184,7 @@ pipeline {
                 '''
             }
 
-            mail to: 'YOUR_EMAIL@gmail.com',
+            mail to: 'faguenouz@gmail.com',
                  subject: "🚨 FAILURE: 01buy Build #${env.BUILD_NUMBER}",
                  body: "The 01buy pipeline failed during execution.\n\nPlease check the logs immediately: ${env.BUILD_URL}"
         }

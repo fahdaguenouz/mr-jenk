@@ -114,17 +114,3 @@ The pipeline supports **Parameterized Builds**, allowing developers to customize
 - **`CLEAR_CACHE`:** A boolean checkbox. If checked, the pipeline runs `docker system prune -f` to clear old Docker data before building, optimizing disk space.
 
 ---
-
-## ✅ Rubric Compliance Checklist
-
-This project was built to satisfy strict DevOps auditing standards:
-
-- [x] **Automated Trigger:** Pipeline uses SCM Polling / Webhooks to automatically trigger on push.
-- [x] **End-to-End Execution:** Pipeline successfully builds and deploys both Frontend and Backend from scratch.
-- [x] **Rollback Strategy:** The Deployment stage includes a `try-catch` block. If health checks fail, `docker-compose down` removes the corrupted deployment.
-- [x] **Test Reporting:** Pipeline includes a `junit` post-step to archive `surefire-reports` for future reference.
-- [x] **Dashboard Security:** Jenkins permissions are restricted to authorized users.
-- [x] **Secrets Management:** Jenkins Credentials Manager securely handles the Discord Webhook.
-- [x] **Notifications:** Dual-channel alerting (Email & Discord) configured for both Success and Failure states.
-- [x] **Parameterized Builds:** Implemented for Environment Selection and Cache Management.
-
