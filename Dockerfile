@@ -2,8 +2,8 @@ FROM jenkins/jenkins:lts-jdk21
 
 USER root
 
-# Install required tools including docker CLI
-RUN apt-get update && apt-get install -y lsb-release curl \
+# Install required tools: docker CLI + Chromium for Angular tests
+RUN apt-get update && apt-get install -y lsb-release curl chromium \
     && curl -fsSLo /usr/share/keyrings/docker-archive-keyring.asc \
     https://download.docker.com/linux/debian/gpg \
     && echo "deb [arch=$(dpkg --print-architecture) \
@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y lsb-release curl \
     $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list \
     && apt-get update && apt-get install -y docker-ce-cli \
     && rm -rf /var/lib/apt/lists/*
+
+ENV CHROME_BIN=/usr/bin/chromium
 
 USER jenkins
 
