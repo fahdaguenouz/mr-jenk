@@ -174,20 +174,12 @@ pipeline {
                             set +x
                             curl -s -H "Content-Type: application/json" \
                             -X POST \
-                            -d '{"content": "✅ **SUCCESS:** 01buy Pipeline compiled, built, and deployed successfully! 🎉"}' \
+                            -d '{"content": "✅ **SUCCESS:** buy-01 Pipeline Build #'"$BUILD_NUMBER"' completed successfully! 🎉"}' \
                             "$DISCORD_WEBHOOK" || true
                         '''
                     }
                 } catch (Exception e) {
                     echo "Discord notification skipped: ${e.message}"
-                }
-
-                try {
-                    mail to: 'faguenouz@gmail.com',
-                         subject: "✅ SUCCESS: 01buy Build #${env.BUILD_NUMBER}",
-                         body: "Great news! The 01buy pipeline completed successfully.\n\nView the logs here: ${env.BUILD_URL}"
-                } catch (Exception e) {
-                    echo "Email notification skipped: ${e.message}"
                 }
             }
         }
@@ -202,20 +194,12 @@ pipeline {
                             set +x
                             curl -s -H "Content-Type: application/json" \
                             -X POST \
-                            -d '{"content": "🚨 **FAILED:** 01buy Pipeline crashed. Please check the Jenkins console logs immediately."}' \
+                            -d '{"content": "🚨 **FAILED:** buy-01 Pipeline Build #'"$BUILD_NUMBER"' failed. Check Jenkins logs."}' \
                             "$DISCORD_WEBHOOK" || true
                         '''
                     }
                 } catch (Exception e) {
                     echo "Discord notification skipped: ${e.message}"
-                }
-
-                try {
-                    mail to: 'faguenouz@gmail.com',
-                         subject: "🚨 FAILURE: 01buy Build #${env.BUILD_NUMBER}",
-                         body: "The 01buy pipeline failed during execution.\n\nPlease check the logs immediately: ${env.BUILD_URL}"
-                } catch (Exception e) {
-                    echo "Email notification skipped: ${e.message}"
                 }
             }
         }
