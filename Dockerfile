@@ -40,5 +40,6 @@ RUN jenkins-plugin-cli --plugins \
     ws-cleanup \
     dark-theme
 
-# Create admin user on first startup
+# Init scripts run on every startup
 COPY jenkins-init/create-admin.groovy /usr/share/jenkins/ref/init.groovy.d/create-admin.groovy
+COPY jenkins-init/configure-tools.groovy /usr/share/jenkins/ref/init.groovy.d/configure-tools.groovy
