@@ -1,6 +1,6 @@
-# 01buy - E-Commerce Microservices Platform & CI/CD Pipeline
+# buy-01 — E-Commerce Microservices Platform & CI/CD Pipeline
 
-This repository contains the source code for the **01buy** e-commerce platform, built using a **Spring Boot** microservices architecture and an **Angular** frontend. It is fully containerized with Docker and features an automated CI/CD pipeline managed by **Jenkins**.
+This repository contains the source code for the **buy-01** e-commerce platform, built using a **Spring Boot** microservices architecture and an **Angular** frontend. It is fully containerized with Docker and features an automated CI/CD pipeline managed by **Jenkins**.
 
 ---
 
@@ -32,30 +32,148 @@ This repository contains the source code for the **01buy** e-commerce platform, 
 
 ## CI/CD Pipeline Overview
 
-The `Jenkinsfile` defines a fully automated **Declarative Pipeline** with 7 stages:
+The `Jenkinsfile` defines a fully automated **Declarative Pipeline** with 7 stages that run sequentially from code checkout to production deployment.
 
-```
-Checkout -> Build jwt-common -> Build Microservices -> Backend Tests -> Frontend Build -> Frontend Tests -> Deploy
-```
+### Pipeline Flow Diagram
 
-| Stage | Description |
-|-------|-------------|
-| **Checkout Code** | Pulls the latest source code from GitHub |
-| **Build Shared Library** | Compiles and installs `jwt-common` to the local Maven repository |
-| **Build Microservices** | Compiles all 5 Spring Boot services with Maven |
-| **Backend Tests** | Runs JUnit unit tests for api-gateway, user, product, and media services |
-| **Frontend Build** | Installs npm dependencies and builds the Angular app |
-| **Frontend Tests** | Runs Jasmine/Karma tests with ChromeHeadless |
-| **Deploy** | Deploys via Docker Compose with health checks and automatic rollback |
+![Pipeline Flow](docs/pipeline-flow.svg)
 
-### Pipeline Features
+### How Builds Are Triggered
 
-- **Automatic Trigger**: Builds trigger on Git push (via GitHub webhook) and SCM polling (every 5 minutes)
-- **Automated Testing**: JUnit (backend) + Jasmine/Karma (frontend) — pipeline halts on test failure
-- **Rollback Strategy**: If deployment or health check fails, all services are torn down automatically
-- **Notifications**: Discord webhook + email notifications on success/failure
-- **Parameterized Builds** (Bonus): `DEPLOY_ENV` (production/staging/development) and `CLEAR_CACHE` options
-- **Test Reports**: JUnit XML reports are collected and stored in Jenkins
+![Trigger Flow](docs/trigger-flow.svg)
+
+---
+
+## Pipeline Stages — Detailed Explanation
+
+### Stage 1: Checkout Code
+
+**What it does:** Pulls the latest source code from the GitHub repository.
+
+**Why:** Every pipeline run must start with the most recent version of the code. This ensures that the build, tests, and deployment reflect the latest changes pushed by the developer.
+
+**How:** Uses `checkout scm` which clones the repository and checks out the branch configured in the pipeline job (main branch).
+
+---
+
+### Stage 2: Backend — Build Shared Library (jwt-common)
+
+**What it does:** Compiles and installs the `jwt-common` module into the local Maven repository.
+
+**Why:** `jwt-common` is a shared Java library that provides JWT (JSON Web Token) authentication utilities used by all backend microservices. It must be built **first** because the other services depend on it — without it in the local Maven cache, the microservice builds would fail with a "dependency not found" error.
+
+**How:** Runs `./mvnw clean install -DskipTests` inside `backend/jwt-common/`. The `install` goal places the compiled JAR into Maven's local repository (`~/.m2/repository`), making it available for the other services.
+
+---
+
+### Stage 3: Backend — Build Microservices
+
+**What it does:** Compiles and packages all 5 Spring Boot microservices into runnable JAR files.
+
+**Why:** This stage verifies that the Java code compiles correctly and produces the artifacts needed for deployment. If any service has a compilation error, the pipeline stops here before wasting time on tests.
+
+**Services built (in order):**
+1. `discovery-server` — Eureka service registry
+2. `api-gateway` — Request routing and JWT validation
+3. `user-service` — User management
+4. `product-service` — Product catalog
+5. `media-service` — Image handling
+
+**How:** Runs `./mvnw clean package -DskipTests` for each service. The `package` goal compiles the code and creates a JAR file in `target/`. Tests are skipped here because they run in the next dedicated stage.
+
+---
+
+### Stage 4: Backend — Run Tests (JUnit)
+
+**What it does:** Executes JUnit unit tests for all backend microservices.
+
+**Why:** Automated testing catches bugs before deployment. The pipeline **halts on test failure** — if any unit test fails, the deployment stage is skipped, preventing broken code from reaching production. Test results are collected as JUnit XML reports and stored in Jenkins for review.
+
+**Services tested:**
+- `api-gateway` — Route validation tests
+- `user-service` — User service logic tests
+- `product-service` — Product CRUD tests
+- `media-service` — Image validation and controller tests
+
+**How:** Runs `./mvnw test -Dtest="!*ApplicationTests"` for each service. The `!*ApplicationTests` filter excludes Spring Boot integration tests that require live MongoDB and Kafka connections (those are not available during the CI build). After tests complete, the `junit` post-action collects all XML reports from `backend/*/target/surefire-reports/*.xml`.
+
+---
+
+### Stage 5: Frontend — Build Angular
+
+**What it does:** Installs npm dependencies and compiles the Angular 19 frontend into production-ready static files.
+
+**Why:** This stage verifies that the frontend TypeScript code compiles without errors and produces the optimized bundle that will be served by Nginx in production.
+
+**How:** Runs `npm install` to download all dependencies from `package.json`, then `npm run build` which invokes `ng build` to compile the Angular app. The output goes to `frontend/dist/`.
+
+---
+
+### Stage 6: Frontend — Run Tests (Jasmine/Karma)
+
+**What it does:** Runs Angular unit tests using the Jasmine test framework with the Karma test runner.
+
+**Why:** Frontend unit tests verify that Angular components, services, and logic work correctly. This complements the backend tests to ensure full-stack code quality.
+
+**How:** Runs `npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox`. The `--watch=false` flag runs tests once and exits (instead of watching for file changes). `ChromeHeadlessNoSandbox` is a custom Karma launcher that runs Chromium without a GUI, suitable for the CI environment inside Docker.
+
+---
+
+### Stage 7: Deploy
+
+**What it does:** Deploys the entire application stack using Docker Compose, then verifies all services are running.
+
+**Why:** This is the final goal — deliver the working application to production. The deploy stage uses the same `docker-compose.app.yml` that defines the full stack (MongoDB, Kafka, Zookeeper, all microservices, Nginx).
+
+**How it works step by step:**
+
+1. **Inject secrets** — Uses `withCredentials` to load the `.env` file (stored as Jenkins credential `buy01-env`) containing database passwords, API keys, and JWT keys
+2. **Tear down old deployment** — Runs `docker compose down` to stop any previous version
+3. **Optional cache clear** — If the `CLEAR_CACHE` parameter is enabled, prunes Docker images and build cache
+4. **Deploy** — Runs `docker compose up --build -d` to build and start all containers
+5. **Wait** — Pauses 30 seconds for services to initialize
+6. **Health check** — Verifies that all 7 critical containers are running (discovery, gateway, user, product, media, mongodb, kafka)
+7. **Rollback on failure** — If any step fails, runs `docker compose down` to tear down the broken deployment and marks the build as failed
+
+---
+
+### Post-Pipeline: Discord Notifications
+
+**What it does:** Sends a message to a Discord channel reporting whether the build succeeded or failed.
+
+**Why:** The subject requires notifications to inform team members of build status. Discord webhooks provide instant notifications without needing an SMTP server.
+
+**How:** Uses `withCredentials` to load the Discord webhook URL (stored as Jenkins credential `discord-webhook-url`), then sends a POST request with a JSON payload containing the build result and build number.
+
+---
+
+## Triggers — How Builds Start Automatically
+
+The pipeline has two trigger mechanisms:
+
+1. **GitHub Webhook (`githubPush()`)** — Instant trigger. When you `git push`, GitHub sends a POST request to Jenkins via ngrok. The build starts within seconds.
+
+2. **SCM Polling (`pollSCM('H/5 * * * *')`)** — Backup trigger. Jenkins checks the GitHub repository every 5 minutes for new commits. This catches any pushes that the webhook might miss.
+
+---
+
+## Security
+
+- **Dashboard Authorization**: Anonymous access is disabled. Only authenticated users can view pipelines, trigger builds, or access credentials
+- **Secrets Management**: All sensitive data (API keys, passwords, webhook URLs) is stored in Jenkins Credentials — never hardcoded in the `Jenkinsfile`
+- **Environment Variables**: The `.env` file is injected at runtime via the `buy01-env` Secret File credential
+- **HTTPS**: Nginx handles SSL termination with self-signed certificates
+
+---
+
+## Parameterized Builds (Bonus)
+
+When clicking **Build with Parameters** in Jenkins:
+
+| Parameter | Type | Options | Description |
+|-----------|------|---------|-------------|
+| `DEPLOY_ENV` | Choice | production, staging, development | Target deployment environment |
+| `CLEAR_CACHE` | Boolean | true/false | Prune Docker cache before building |
 
 ---
 
@@ -144,14 +262,8 @@ Copy the public URL and add `/github-webhook/` at the end when configuring the G
 - **Password**: `admin`
 
 The setup wizard is disabled. Jenkins comes pre-configured with:
-- JDK 21, Node.js 22, Docker CLI, Chromium (for Angular tests)
+- JDK 21, Node.js 22, Docker CLI, Chromium
 - Blue Ocean, Git, Pipeline, JUnit, NodeJS, Credentials, Dark Theme plugins
-
-### Configure Jenkins Tools
-
-1. Go to **Manage Jenkins** -> **Tools**
-2. Verify **JDK-21** is configured (pointing to `/opt/java/openjdk`)
-3. Verify **NodeJS-22** is configured (auto-install v22.12.0)
 
 ### Add Credentials
 
@@ -171,8 +283,6 @@ The setup wizard is disabled. Jenkins comes pre-configured with:
 4. ID: `discord-webhook-url`
 5. Description: `Discord Webhook URL`
 
-> To create a Discord webhook: Open Discord -> Channel Settings -> Integrations -> Webhooks -> New Webhook -> Copy URL
-
 ### Create the Pipeline Job
 
 1. Go to **Dashboard** -> **New Item**
@@ -188,95 +298,18 @@ The setup wizard is disabled. Jenkins comes pre-configured with:
    - Script Path: `Jenkinsfile`
 5. Click **Save**
 
-### Set Up GitHub Webhook (Push-Triggered Builds)
+### Set Up GitHub Webhook
 
-Since Jenkins runs locally, GitHub cannot reach it directly. We use **ngrok** to create a secure tunnel that exposes your local Jenkins to the internet.
+Since Jenkins runs locally, use **ngrok** to expose it to GitHub:
 
-#### Step 1: Install ngrok
-
-1. Create a free account at [https://ngrok.com](https://ngrok.com)
-2. Install ngrok:
-
-```bash
-# Download and install
-curl -sSL https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | sudo tar xz -C /usr/local/bin
-
-# Add your auth token (from https://dashboard.ngrok.com/get-started/your-authtoken)
-ngrok config add-authtoken YOUR_AUTH_TOKEN
-```
-
-#### Step 2: Start the Tunnel
-
-```bash
-ngrok http 9090
-```
-
-ngrok will display a public URL like:
-```
-Forwarding   https://abc123.ngrok-free.app -> http://localhost:9090
-```
-
-Copy the `https://...ngrok-free.app` URL — this is your public Jenkins URL.
-
-> **Note**: The ngrok URL changes every time you restart ngrok (on the free plan). You will need to update the GitHub webhook URL each time.
-
-#### Step 3: Add Webhook to GitHub
-
-1. Go to **https://github.com/fahdaguenouz/mr-jenk/settings/hooks**
-2. Click **Add webhook**
-3. **Payload URL**: `https://YOUR_NGROK_URL/github-webhook/` (make sure to add `/github-webhook/` at the end)
+1. Start ngrok: `ngrok http 9090`
+2. Go to **GitHub repo** -> **Settings** -> **Webhooks** -> **Add webhook**
+3. **Payload URL**: `https://YOUR_NGROK_URL/github-webhook/`
 4. **Content type**: `application/json`
-5. **Secret**: Leave empty
-6. **Events**: Select **Just the push event**
-7. Click **Add webhook**
+5. **Events**: Select **Just the push event**
+6. Click **Add webhook**
 
 Now every `git push` will instantly trigger the Jenkins pipeline.
-
-#### Alternative: smee.io (no install needed)
-
-If you prefer not to install ngrok, you can use [smee.io](https://smee.io) — a webhook proxy made by GitHub:
-
-```bash
-# 1. Go to https://smee.io and click "Start a new channel" to get a URL
-# 2. Run the client:
-npx smee-client -u https://smee.io/YOUR_CHANNEL_ID -t http://localhost:9090/github-webhook/
-
-# 3. Set the smee.io URL as the webhook Payload URL in GitHub
-```
-
-> **Note**: `localtunnel` does not work for webhooks — its interstitial splash page blocks automated requests and returns 403 errors.
-
-### Configure Email Notifications (Optional)
-
-1. Navigate to **Manage Jenkins** -> **System** -> **E-mail Notification**
-2. Configure:
-   - SMTP server: `smtp.gmail.com`
-   - Use SMTP Authentication: Checked
-   - User Name: Your email address
-   - Password: A Gmail App Password (generate at Google Account -> Security -> App Passwords)
-   - Use SSL: Checked
-   - SMTP Port: `465`
-3. Click **Save**
-
----
-
-## Security
-
-- **Dashboard Authorization**: Anonymous access is disabled. Only authenticated users can view pipelines, trigger builds, or access credentials
-- **Secrets Management**: All sensitive data (API keys, passwords, webhook URLs) is stored in Jenkins Credentials — never hardcoded in the `Jenkinsfile`
-- **Environment Variables**: The `.env` file is injected at runtime via the `buy01-env` Secret File credential
-- **HTTPS**: Nginx handles SSL termination with self-signed certificates
-
----
-
-## Parameterized Builds (Bonus)
-
-When clicking **Build with Parameters** in Jenkins:
-
-| Parameter | Type | Options | Description |
-|-----------|------|---------|-------------|
-| `DEPLOY_ENV` | Choice | production, staging, development | Target deployment environment |
-| `CLEAR_CACHE` | Boolean | true/false | Prune Docker cache before building |
 
 ---
 
@@ -293,8 +326,8 @@ mr-jenk/
 │   └── media-service/       # Image management (Cloudinary)
 ├── frontend/                # Angular 19 app
 ├── certs/                   # SSL certificates
-├── jenkins-init/            # Groovy init scripts (admin user)
-├── Dockerfile               # Jenkins image (JDK 21 + Chromium + Docker CLI)
+├── jenkins-init/            # Groovy init scripts (admin user, tools config)
+├── Dockerfile               # Jenkins image (JDK 21 + Docker CLI + Chromium)
 ├── docker-compose.yml       # Jenkins container
 ├── docker-compose.app.yml   # Application services
 ├── Jenkinsfile              # CI/CD pipeline definition
@@ -311,7 +344,7 @@ mr-jenk/
 | Jenkins shows 404 on root | Remove `--prefix` from `JENKINS_OPTS` in docker-compose.yml |
 | `jwt-common` not found during build | Ensure the "Build Shared Library" stage runs before microservices |
 | Frontend tests fail with "Chrome not found" | Verify `CHROME_BIN=/usr/bin/chromium` is set in the Dockerfile |
-| Webhook returns 403 | Use smee.io instead of localtunnel (splash page blocks webhooks) |
-| Email notification fails | Configure SMTP in Manage Jenkins -> System, or the error is caught gracefully |
-| Kafka `NodeExistsException` | Stop kafka/zookeeper, remove containers (`docker compose rm -f`), restart |
-| Backend tests fail with connection errors | Tests excluding `*ApplicationTests` avoid needing live MongoDB/Kafka |
+| Webhook returns 403 | Use ngrok instead of localtunnel (splash page blocks webhooks) |
+| Docker permission denied in deploy | Add `group_add: ["DOCKER_GID"]` in docker-compose.yml |
+| Kafka `NodeExistsException` | Restart zookeeper first, then kafka |
+| Backend tests fail with connection errors | Tests exclude `*ApplicationTests` to avoid needing live MongoDB/Kafka |
