@@ -115,6 +115,24 @@ Jenkins will be available at **http://localhost:9090**
 docker compose -f docker-compose.app.yml --env-file .env up -d --build
 ```
 
+### 6. Start the Frontend (Development)
+
+```bash
+cd frontend
+npm install
+npx ng serve --ssl --host 0.0.0.0 --port 4200
+```
+
+The frontend will be available at **https://localhost:4200**
+
+### 7. Expose Jenkins with ngrok (for GitHub Webhooks)
+
+```bash
+ngrok http 9090
+```
+
+Copy the public URL and add `/github-webhook/` at the end when configuring the GitHub webhook.
+
 ---
 
 ## Jenkins Setup & Configuration
