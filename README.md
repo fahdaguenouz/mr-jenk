@@ -123,6 +123,7 @@ npm install
 npx ng serve --ssl --host 0.0.0.0 --port 4200
 ```
 
+
 The frontend will be available at **https://localhost:4200**
 
 ### 7. Expose Jenkins with ngrok (for GitHub Webhooks)
