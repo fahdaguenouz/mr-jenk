@@ -117,6 +117,7 @@ The `Jenkinsfile` defines a fully automated **Declarative Pipeline** with 7 stag
 
 **How:** Runs `npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox`. The `--watch=false` flag runs tests once and exits (instead of watching for file changes). `ChromeHeadlessNoSandbox` is a custom Karma launcher that runs Chromium without a GUI, suitable for the CI environment inside Docker.
 
+
 ---
 
 ### Stage 7: Deploy
