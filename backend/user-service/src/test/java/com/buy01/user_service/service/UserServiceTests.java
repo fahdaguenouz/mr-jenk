@@ -16,6 +16,9 @@ import com.buy01.user_service.models.User;
 import com.buy01.user_service.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Optional;
 
 class UserServiceTests {
 
@@ -60,6 +63,45 @@ class UserServiceTests {
     void nobodyCanRegisterAsAdmin() {
         var auth = new AuthService(users, null, null, null);
         var request = new RegisterRequest("A", "B", "admin", "a@b.io", "secret12", Role.ADMIN);
+        assertThrows(IllegalArgumentException.class, () -> auth.register(request));
+    }
+
+    @Test
+    void getUserThrowsWhenNotFound() {
+        when(users.findById("missing")).thenReturn(Optional.empty());
+        assertThrows(ResponseStatusException.class, () -> service.getUser("missing"));
+    }
+
+    @Test
+    void blankAvatarKeepsTheCurrentOne() {
+        User saved = service.updateProfile(user, new UpdateProfileRequest("A", "B", "  "));
+
+        assertEquals("old", saved.getAvatarMediaId());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void firstAvatarDoesNotTriggerRemoval() {
+        User noAvatar = User.builder().id("u2").avatarMediaId(null).build();
+        User saved = service.updateProfile(noAvatar, new UpdateProfileRequest("A", "B", "first"));
+
+        assertEquals("first", saved.getAvatarMediaId());
+        verify(events).publishAvatarAttached("first", "u2");
+    }
+
+    @Test
+    void duplicateEmailIsRefused() {
+        when(users.existsByEmail("taken@test.io")).thenReturn(true);
+        var auth = new AuthService(users, null, null, null);
+        var request = new RegisterRequest("A", "B", "user1", "taken@test.io", "secret12", Role.CLIENT);
+        assertThrows(IllegalArgumentException.class, () -> auth.register(request));
+    }
+
+    @Test
+    void duplicateUsernameIsRefused() {
+        when(users.existsByUsername("taken")).thenReturn(true);
+        var auth = new AuthService(users, null, null, null);
+        var request = new RegisterRequest("A", "B", "taken", "new@test.io", "secret12", Role.CLIENT);
         assertThrows(IllegalArgumentException.class, () -> auth.register(request));
     }
 }

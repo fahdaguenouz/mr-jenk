@@ -74,6 +74,14 @@ class MediaControllerTests {
         assertThrows(IllegalStateException.class, () -> consumer.consumeProductDeletedEvent("free", "owner"));
     }
 
+    @Test
+    void kafkaAttachEventRemovesPending() {
+        when(storage.isOwnedBy("free", "owner")).thenReturn(true);
+        var consumer = new MediaEventConsumer(storage);
+        consumer.consumeMediaAttachedEvent("free", "owner");
+        verify(storage).removePending("free");
+    }
+
     private void assertStatus(int status, String id) {
         var error = assertThrows(ResponseStatusException.class, () -> controller.deleteImage(id, "owner"));
         assertEquals(status, error.getStatusCode().value());

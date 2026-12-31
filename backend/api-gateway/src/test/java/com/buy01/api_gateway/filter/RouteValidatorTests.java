@@ -14,10 +14,12 @@ class RouteValidatorTests {
     @ParameterizedTest
     @CsvSource({
             "POST,   /auth/login,              false",
+            "POST,   /auth/register,           false",
             "GET,    /products,                false",
             "GET,    /products/123,            false",
             "GET,    /api/media/123,           false",
             "GET,    /users/123/public,        false",
+            "GET,    /categories,              false",
             "GET,    /products/me,             true",
             "POST,   /products,                true",
             "DELETE, /products/123,            true",
@@ -26,6 +28,9 @@ class RouteValidatorTests {
             "POST,   /api/media/upload,        true",
             "GET,    /users/123,               true",
             "GET,    /users/products,          true",
+            "PUT,    /products/123,            true",
+            "PATCH,  /users/123,               true",
+            "DELETE, /users/123,               true",
     })
     void needsToken(String method, String path, boolean expected) {
         var request = MockServerHttpRequest.method(HttpMethod.valueOf(method), path).build();

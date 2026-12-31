@@ -91,4 +91,35 @@ class ProductServiceTests {
         var bad = new ProductRequest("Name", "Text", BigDecimal.TEN, 1, "Nope", List.of("A"));
         assertThrows(ResponseStatusException.class, () -> service.createProduct(bad, "seller"));
     }
+
+    @Test
+    void getProductByIdThrowsWhenMissing() {
+        when(products.findById("gone")).thenReturn(Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> service.getProductById("gone"));
+    }
+
+    @Test
+    void createProductDeduplicatesImages() {
+        var req = new ProductRequest("Name", "Text", BigDecimal.TEN, 1, "Books", List.of("X", "X", "Y"));
+        service.createProduct(req, "seller");
+
+        verify(products).save(any());
+        verify(events).publishImageAttached("X", "seller");
+        verify(events).publishImageAttached("Y", "seller");
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void updateProductWithSameImagesTriggersNoEvents() {
+        service.updateProduct("p1", request("A", "B", "C"), "seller");
+
+        verify(products).save(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void deleteNonExistentProductThrows() {
+        when(products.findById("gone")).thenReturn(Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> service.deleteProduct("gone", "seller"));
+    }
 }
