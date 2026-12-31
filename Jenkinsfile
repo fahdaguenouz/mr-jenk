@@ -114,7 +114,10 @@ pipeline {
                             sh '''
                                 set +x
                                 docker compose version
-                                docker compose -f docker-compose.app.yml -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down || true
+                                docker compose -f docker-compose.app.yml -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down --remove-orphans || true
+                                for c in buy01-mongodb buy01-zookeeper buy01-kafka buy01-discovery-service buy01-api-gateway-service buy01-user-service buy01-product-service buy01-media-service buy01-nginx; do
+                                    docker rm -f "$c" 2>/dev/null || true
+                                done
                             '''
 
                             if (params.CLEAR_CACHE) {
