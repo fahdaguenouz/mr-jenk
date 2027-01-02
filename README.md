@@ -81,7 +81,7 @@ The `Jenkinsfile` defines a fully automated **Declarative Pipeline** with 7 stag
 
 **How:** Runs `./mvnw clean package -DskipTests` for each service. The `package` goal compiles the code and creates a JAR file in `target/`. Tests are skipped here because they run in the next dedicated stage.
 
----
+---   
 
 ### Stage 4: Backend — Run Tests (JUnit)
 
